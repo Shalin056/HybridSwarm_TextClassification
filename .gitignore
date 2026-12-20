@@ -17,6 +17,7 @@ data/
 *.pkl
 *.npy
 !results/feature_selection/selected_features_*.npy
+!outputs/feature_selection/*_selected_features.pkl
 
 # OS / editor
 .DS_Store
