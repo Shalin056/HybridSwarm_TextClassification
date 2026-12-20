@@ -49,7 +49,7 @@ The dataset, processed features and trained models are too large for git, so the
 | `models.zip` | Trained Keras models (`outputs/models/`) |
 | `feature_selection_data.zip` | Feature-selected matrices per swarm algorithm |
 
-The SVD-reduced matrices (`train_tfidf_reduced.pkl`, `test_tfidf_reduced.pkl`, ~2 GB) are not uploaded (too large to upload reliably), but they can be regenerated exactly. You can also rebuild them with `python download_data.py --rebuild-reduced` (needs ~7 GB free RAM) or from the SVD model and full TF-IDF matrices above (after unzipping `data_processed_core.zip` and `data_processed_tfidf_full.zip`). The test matrix comes out identical; the train matrix matches up to tiny floating-point differences, because the original was produced with `fit_transform`:
+The SVD-reduced matrices (`train_tfidf_reduced.pkl`, `test_tfidf_reduced.pkl`, ~2 GB) are not uploaded (too large to upload reliably). Rebuild them with `python download_data.py --rebuild-reduced` (needs ~7 GB free RAM) or from the SVD model and full TF-IDF matrices above (after unzipping `data_processed_core.zip` and `data_processed_tfidf_full.zip`). The test matrix comes out identical; the train matrix matches up to tiny floating-point differences, because the original was produced with `fit_transform`:
 
 ```python
 import pickle
