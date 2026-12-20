@@ -13,6 +13,7 @@ notebooks/
   03b_other_optimization.ipynb
   04_hybrid_experiments.ipynb     # hybrid swarm experiments
   feature_selection_swarm.ipynb   # swarm-based feature selection
+download_data.py                  # downloads data and models from the release
 src/
   models.py                       # model definitions
   swarm_algorithms*.py            # swarm optimizer implementations
@@ -22,17 +23,23 @@ results/                          # feature-selection results and plots
 requirements.txt
 ```
 
-## Setup
+## Get the whole project
 
 ```bash
+git clone https://github.com/Shalin056/HybridSwarm_TextClassification.git
+cd HybridSwarm_TextClassification
 pip install -r requirements.txt
+python download_data.py
 ```
+
+`download_data.py` downloads the data and trained models from the
+[v2.0 release](https://github.com/Shalin056/HybridSwarm_TextClassification/releases/tag/v2.0),
+checks each file's SHA-256 and unzips it into the right folders. Archives that are already present are skipped,
+and you can fetch only some of them, e.g. `python download_data.py models.zip`.
 
 ## Data and trained models
 
-The dataset, processed features and trained models are too large for git, so they are attached to the
-[v2.0 release](https://github.com/Shalin056/HybridSwarm_TextClassification/releases/tag/v2.0).
-Download the zips you need and unzip them in the repository root (each zip already contains its `data/`, `outputs/models/` or `results/` paths):
+The dataset, processed features and trained models are too large for git, so they are attached to the release:
 
 | Asset | Contents |
 |---|---|
@@ -42,7 +49,7 @@ Download the zips you need and unzip them in the repository root (each zip alrea
 | `models.zip` | Trained Keras models (`outputs/models/`) |
 | `feature_selection_data.zip` | Feature-selected matrices per swarm algorithm |
 
-The SVD-reduced matrices (`train_tfidf_reduced.pkl`, `test_tfidf_reduced.pkl`, ~2 GB) are too large to attach here (a Google Drive link will be added). You can also rebuild them from the SVD model and full TF-IDF matrices above (after unzipping `data_processed_core.zip` and `data_processed_tfidf_full.zip`). The test matrix comes out identical; the train matrix matches up to tiny floating-point differences, because the original was produced with `fit_transform`:
+The SVD-reduced matrices (`train_tfidf_reduced.pkl`, `test_tfidf_reduced.pkl`, ~2 GB) are too large to attach here (a Google Drive link will be added). You can also rebuild them with `python download_data.py --rebuild-reduced` (needs ~7 GB free RAM) or from the SVD model and full TF-IDF matrices above (after unzipping `data_processed_core.zip` and `data_processed_tfidf_full.zip`). The test matrix comes out identical; the train matrix matches up to tiny floating-point differences, because the original was produced with `fit_transform`:
 
 ```python
 import pickle
