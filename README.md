@@ -39,9 +39,18 @@ Download the zips you need and unzip them in the repository root (each zip alrea
 | `data_raw_AG_news.zip` | AG News train/test CSVs (`data/raw/AG_news/`) |
 | `data_processed_core.zip` | Preprocessed CSVs, TF-IDF vectorizer, SVD model |
 | `data_processed_tfidf_full.zip` | Full TF-IDF matrices (~5 GB unzipped) |
-| `data_processed_tfidf_reduced.zip` | SVD-reduced TF-IDF matrices (~2 GB unzipped) |
 | `models.zip` | Trained Keras models (`outputs/models/`) |
 | `feature_selection_data.zip` | Feature-selected matrices per swarm algorithm |
+
+The SVD-reduced matrices (`train_tfidf_reduced.pkl`, `test_tfidf_reduced.pkl`, ~2 GB) are too large to attach here (a Google Drive link will be added). You can also rebuild them from the SVD model and full TF-IDF matrices above (after unzipping `data_processed_core.zip` and `data_processed_tfidf_full.zip`). The test matrix comes out identical; the train matrix matches up to tiny floating-point differences, because the original was produced with `fit_transform`:
+
+```python
+import pickle
+svd = pickle.load(open("data/processed/svd_model.pkl", "rb"))
+for split in ("train", "test"):
+    tfidf = pickle.load(open(f"data/processed/{split}_tfidf.pkl", "rb"))
+    pickle.dump(svd.transform(tfidf), open(f"data/processed/{split}_tfidf_reduced.pkl", "wb"))
+```
 
 To start from scratch instead, put only the AG News CSVs in `data/raw/AG_news/` and run the notebooks in order.
 
