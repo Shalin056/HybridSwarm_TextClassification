@@ -117,6 +117,7 @@ The repo does not record why each tool was chosen. So every entry in the "Why" c
 | NLTK 3.9.1 | Splits text into words, supplies the stopword list | Simple, classic text toolkit | spaCy |
 | scikit-learn 1.5.1 | TF-IDF, SVD, chi-squared filter, data split, metrics | Reliable, one common API | Gensim |
 | TensorFlow / Keras 2.19.0 | Builds and trains LSTM and CNN | High-level API, little code | PyTorch |
+| Keras 3.9.0 | The Keras 3 version used by TensorFlow | Pinned because newer versions (3.16) clash with NumPy 1.26.4 in the learning-rate scheduler | |
 | tf_keras 2.19.0 | Builds, trains, saves and loads BERT | Required by the Transformers BERT classes | PyTorch version of BERT |
 | Transformers 4.50.0 | Loads pre-trained BERT and its tokenizer | Standard source for BERT | TensorFlow Hub |
 | matplotlib 3.9.2, seaborn 0.13.2 | Charts | Standard plotting tools | Plotly |
@@ -338,7 +339,7 @@ HybridSwarm_TextClassification/
 
 **`README.md`**: project overview, setup steps, list of release files, version notes.
 
-**`requirements.txt`**: nine pinned packages. Jupyter is missing.
+**`requirements.txt`**: ten pinned packages. Jupyter is missing.
 
 **`.gitignore`**: keeps data, models, `.pkl` and `.npy` files out of git. Two exceptions allow the small feature-selection files.
 
@@ -376,7 +377,7 @@ More than half of the file is old commented-out versions (v1, v2, v4). Only the 
 - Clears memory after most evaluations.
 - Supports only LSTM. **Checked:** another `model_type` crashes with `UnboundLocalError`.
 
-**`swarm_algorithms_v3.py`**: imported by notebook 03b and `feature_selection_swarm`. It is the same as v2 except for `GridSearch.evaluate`. That method now also supports CNN and BERT, uses 5 epochs for LSTM and CNN, and raises a clear error for unknown types.
+**`swarm_algorithms_v3.py`**: imported by notebook 03b and `feature_selection_swarm`. It is the same as v2 except for `GridSearch.evaluate`. That method now also supports CNN and BERT, uses 5 epochs for LSTM and CNN, and raises a clear error for unknown types. Its seven swarm optimizers also accept `custom_eval`, your own scoring function. The feature-selection notebook uses it to score a set of words.
 
 **`predict_text.py`**: interactive demo. Functions `preprocess_text` and `predict_text`. Everything loads as soon as the file runs or is imported. It uses relative paths, so run it from inside `src/`.
 
@@ -394,7 +395,7 @@ More than half of the file is old commented-out versions (v1, v2, v4). Only the 
 | `03a_other_optimization` | All nine search methods compared, with v2 code | Complete. The best comparison in the project |
 | `03b_other_optimization` | Tries to tune features and settings together | Stopped by hand (`KeyboardInterrupt`) during PSO |
 | `04_hybrid_experiments` | Combines results, draws charts, reloads models, demo | Complete, but with older numbers |
-| `feature_selection_swarm` | Chooses 1,500 words with swarms | PSO finished, then `IndexError` |
+| `feature_selection_swarm` | Chooses 1,500 words with swarms | Saved run: PSO finished, then `IndexError`. The code is fixed, but the full run has not been repeated |
 
 ### Result files
 
@@ -561,7 +562,7 @@ There are no commits between March 2025 and December 2026. The work in between i
 | Memory growing during search | `clear_session()` added in v2 | Fixed for most optimizers |
 | Search too slow | 03b stopped by hand (10 particles, 10 rounds, 19,200 rows) | 03a uses 3 rounds and 4,800 rows |
 | Feature selection kept all 5,000 words | `results/feature_selection_results.csv` | New version targets 1,500 words |
-| New feature selection crashed | `IndexError: index 3071 is out of bounds` | Not fixed |
+| New feature selection crashed | `IndexError: index 3071 is out of bounds` | Fixed: separate variable names, and results are saved after every optimizer |
 | `.gitignore` did nothing | It was saved as UTF-16, so git ignored it (commit `dea58e9`) | Rewritten, cached files removed |
 | Demo gave wrong topics (72.2% on raw text) | Demo skipped the training cleanup | Shared `clean_text()` added: 89.4% |
 | BERT weights never trained or saved | 4 trainable variables, 52 KB saved file | BERT rebuilt with `tf_keras`, new `load_bert_model()` |
@@ -627,8 +628,8 @@ Another clue about noise: in `results/feature_selection_results.csv`, all seven 
 
 **Medium impact**
 
-6. **Some code does not match its notebook.** The feature-selection notebook passes `custom_eval`, and 03b passes `n_features`. The v3 classes accept neither (**Checked**: `TypeError`). The version that ran is not in the repo.
-7. **Feature-selection crash.** The loop reuses the name `selected_indices_original`. After PSO it has 1,500 items, so GWO's index 3071 is out of range.
+6. **Notebook 03b does not match its code.** It passes `n_features` to the v3 classes, which do not accept it (**Checked**: `TypeError`). The version that ran is not in the repo. The feature-selection notebook had the same problem with `custom_eval`. That one is **fixed**.
+7. **Fixed: feature-selection crash.** The loop reused the name `selected_indices_original`. After PSO it had 1,500 items, so GWO's index 3071 was out of range. **Checked:** with small settings (3 candidates, 2 rounds, 6,000 rows), all seven optimizers now finish. The full run has not been repeated, so there are no new results to quote. It is long: about 2,600 small trainings.
 8. **The ACO feature result is misleading.** It looks best (89.39%) because its mask keeps all 5,000 features. The others kept about half and scored 84.7% to 85.8%.
 9. **Results do not match each other.** `combined_results.csv` is from an older run. The released PSO model has 16 units, but the results file says about 92.
 10. **Baseline and tuned models use different inputs.** The baseline uses 2,000 SVD features. Tuned models use 5,000. Notebook 04 feeds 5,000 features to every LSTM and CNN, so it fails with today's baseline files (**Checked** with the baseline LSTM).
@@ -649,13 +650,13 @@ Another clue about noise: in `results/feature_selection_results.csv`, all seven 
 2. Replace the fixed Windows paths.
 3. Run notebook 02 again to retrain BERT with the fixed code. Then upload the new model and update the result tables. Also try full sentences, with stopwords kept.
 4. Keep TF-IDF sparse, or use `float32`.
-5. Fix the variable reuse in 03a and in the feature-selection notebook, then rerun.
+5. Fix the variable reuse in 03a, then rerun it. Run the fixed feature-selection notebook in full.
 6. Compare fairly: same features, same budget, several seeds, mean and standard deviation.
 7. Scale all settings to 0-1 inside the optimizers.
 8. Add a logistic regression baseline and a real sequence LSTM with word embeddings.
 9. Merge v1, v2 and v3 into one module with a shared base class. Add tests.
 
-**Remember this:** The tuned LSTMs are real and repeatable. The demo cleaning and the BERT code are fixed. BERT still needs a full retraining, and feature selection still needs fixing.
+**Remember this:** The tuned LSTMs are real and repeatable. The demo cleaning and the BERT code are fixed. So is feature selection. BERT and feature selection both still need a full rerun.
 
 ---
 
@@ -745,7 +746,7 @@ The vector is all zeros and the model still picks a class. In my check it chose 
 Calling `.toarray()` stores 600 million numbers as 64-bit floats, about 4.8 GB. Training needs extra copies. Fixes: keep it sparse and convert batch by batch, use 32-bit floats, or use the SVD features.
 
 **26. Why did feature selection crash on the second optimizer?**
-A variable name was reused inside the loop. The lookup list of 4,630 items was replaced by PSO's 1,500 selected items. The next index, 3071, was out of range. A different name fixes it, and a test with two optimizers would have caught it.
+A variable name was reused inside the loop. The lookup list of 4,630 items was replaced by PSO's 1,500 selected items. The next index, 3071, was out of range. I fixed it with a separate name. A quick test with two optimizers would have caught it. I also save results after each optimizer now, because the crash lost the finished work.
 
 ### Scaling
 
@@ -782,7 +783,7 @@ There are no automated tests. The checks are metrics, a reload check in notebook
 - BERT has the expected number of trainable variables.
 
 **35. *Follow-up:* Your optimizers train a model inside `evaluate`. Is that easy to test?**
-No. The search logic and the model are tied together. I would pass the scoring function in as an argument. The feature-selection notebook already tries this with `custom_eval`, but the v3 file in the repo does not support it.
+Not by default, because the search logic and the model are tied together. The fix is to pass the scoring function in as an argument. The feature-selection notebook does this with `custom_eval`, and `swarm_algorithms_v3.py` now supports it. With it I tested all seven swarm optimizers on a simple maths function in seconds.
 
 ### Improvement and hard follow-ups
 
@@ -848,7 +849,7 @@ Simple baselines and fair comparison matter more than a clever optimizer. A resu
 4. ACO "won" feature selection by keeping every feature.
 5. No automated tests.
 
-**Fixes:** cleaning function (done), BERT code (done, retraining needed), fair test with several seeds, sparse or `float32` data, unit tests on a simple function.
+**Fixes:** cleaning function (done), BERT code (done, retraining needed), feature-selection crash (done, rerun needed), fair test with several seeds, sparse or `float32` data, unit tests on a simple function.
 
 **Files to know:** `src/models.py` builds. `src/swarm_algorithms_v2.py` searches. `notebooks/03a_other_optimization.ipynb` compares. `src/text_cleaning.py` cleans. `src/predict_text.py` predicts. `download_data.py` restores data.
 
