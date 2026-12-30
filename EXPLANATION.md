@@ -116,18 +116,15 @@ The repo does not record why each tool was chosen. So every entry in the "Why" c
 | pandas 2.2.2 | Reads CSVs, builds result tables | Simple table handling | Polars |
 | NLTK 3.9.1 | Splits text into words, supplies the stopword list | Simple, classic text toolkit | spaCy |
 | scikit-learn 1.5.1 | TF-IDF, SVD, chi-squared filter, data split, metrics | Reliable, one common API | Gensim |
-| TensorFlow / Keras 2.19.0 | Builds and trains LSTM, CNN and the BERT head | High-level API, little code | PyTorch |
+| TensorFlow / Keras 2.19.0 | Builds and trains LSTM and CNN | High-level API, little code | PyTorch |
+| tf_keras 2.19.0 | Builds, trains, saves and loads BERT | Required by the Transformers BERT classes | PyTorch version of BERT |
 | Transformers 4.50.0 | Loads pre-trained BERT and its tokenizer | Standard source for BERT | TensorFlow Hub |
 | matplotlib 3.9.2, seaborn 0.13.2 | Charts | Standard plotting tools | Plotly |
 | Own swarm code (`src/swarm_algorithms*.py`) | PSO, GWO, ACO, Firefly, Bee Swarm, hybrids | The course is about optimization, so writing them shows understanding | PySwarms, Optuna, KerasTuner |
 | pickle (built in) | Saves vectorizer, SVD model and matrices | Quick for Python objects | joblib, Parquet, `.npz` |
 | GitHub Releases + `download_data.py` | Stores big files outside git and restores them | Data is too large for git (stated in the README) | Git LFS, DVC, S3 |
 
-**Checked:** `requirements.txt` is missing `tf-keras`. Transformers 4.50.0 refuses to load its TensorFlow BERT classes with Keras 3 unless `tf-keras` is installed. `src/models.py` imports BERT at the top, so all of `src/` fails on a clean install until you run:
-
-```bash
-pip install tf-keras
-```
+**Two Keras libraries.** TensorFlow 2.19 comes with Keras 3 (`tf.keras`). The Transformers BERT classes need the older Keras 2, a separate package called `tf_keras`. So LSTM and CNN use `tf.keras`, and everything about BERT uses `tf_keras`. `tf_keras` was missing from `requirements.txt` at first, so a clean install failed. It is there now.
 
 **Remember this:** scikit-learn makes the features, Keras makes the models, and the swarm optimizers are written by hand in NumPy.
 
@@ -276,7 +273,7 @@ GWO-LSTM Prediction: Business (Confidence: 0.8828)
 
 This matches the true label. The saved output in notebook 04 shows 0.8087 for the same text, because that older demo cell does not clean the text, and it used a different trained copy of the model.
 
-**Step 8.** The same text goes to BERT. That answer is not reliable. See [Current status](#10-current-status).
+**Step 8.** The same text goes to BERT, if a usable BERT model is saved. The BERT file in the v2.0 release is broken, so with it the demo prints a message and uses only GWO-LSTM. See [Current status](#10-current-status).
 
 ### The bug that was fixed in this flow
 
@@ -341,7 +338,7 @@ HybridSwarm_TextClassification/
 
 **`README.md`**: project overview, setup steps, list of release files, version notes.
 
-**`requirements.txt`**: eight pinned packages. Missing: `tf-keras` and Jupyter.
+**`requirements.txt`**: nine pinned packages. Jupyter is missing.
 
 **`.gitignore`**: keeps data, models, `.pkl` and `.npy` files out of git. Two exceptions allow the small feature-selection files.
 
@@ -364,7 +361,8 @@ HybridSwarm_TextClassification/
 | `build_lstm_model(...)` | Main model. Defaults: 64 units, dropout 0.5 |
 | `build_cnn_model(...)` | Two convolution layers. Defaults: 32 filters, window size 5 |
 | `BertClassifier` | BERT plus two dense layers |
-| `build_bert_model(...)` | Creates and compiles `BertClassifier`. Ignores `model_name`, `output_dim` and `max_length` |
+| `build_bert_model(...)` | Creates and compiles `BertClassifier`. `max_length` is accepted but not used, because length is set when tokenizing |
+| `load_bert_model(path)` | Loads a saved BERT model. Gives a clear error for old files with no BERT weights |
 
 More than half of the file is old commented-out versions (v1, v2, v4). Only the block marked `# v3` runs.
 
@@ -448,7 +446,7 @@ Convolutional Neural Network. It slides a small window over the input to find lo
 
 #### BERT
 
-A large pre-trained language model that reads words in context. *Fine-tuning* means continuing to train it on your own data. Here it scored only 49.3%, which is far too low for BERT. The cause is a bug, explained in [Current status](#10-current-status).
+A large pre-trained language model that reads words in context. *Fine-tuning* means continuing to train it on your own data. The saved results show only 49.3%, which is far too low for BERT. The cause was a bug. The code is now fixed, but the full training has not been run again. See [Current status](#10-current-status).
 
 **Softmax.** Turns four raw scores into four probabilities that add up to 1. *Used in:* last layer of every model.
 
@@ -558,7 +556,7 @@ There are no commits between March 2025 and December 2026. The work in between i
 | Challenge | Evidence | Result |
 |---|---|---|
 | CNN near random guessing (30%) | Version 1 notebook 02 | SVD features, all rows, new filter settings: 69.6% |
-| BERT weak and slow | About 34 to 42 minutes per epoch in notebook 02 | More data and longer text were tried. Score fell from 62.8% to 49.3%. Not fixed |
+| BERT weak and slow | About 34 to 42 minutes per epoch in notebook 02 | More data and longer text were tried. Score fell from 62.8% to 49.3%. The real cause was a code bug, fixed later |
 | Out of memory | `MemoryError: Unable to allocate 1.79 GiB` in notebook 03 | Smaller 5% sample and `gc.collect()` in 03a. The dense matrix remains |
 | Memory growing during search | `clear_session()` added in v2 | Fixed for most optimizers |
 | Search too slow | 03b stopped by hand (10 particles, 10 rounds, 19,200 rows) | 03a uses 3 rounds and 4,800 rows |
@@ -566,6 +564,7 @@ There are no commits between March 2025 and December 2026. The work in between i
 | New feature selection crashed | `IndexError: index 3071 is out of bounds` | Not fixed |
 | `.gitignore` did nothing | It was saved as UTF-16, so git ignored it (commit `dea58e9`) | Rewritten, cached files removed |
 | Demo gave wrong topics (72.2% on raw text) | Demo skipped the training cleanup | Shared `clean_text()` added: 89.4% |
+| BERT weights never trained or saved | 4 trainable variables, 52 KB saved file | BERT rebuilt with `tf_keras`, new `load_bert_model()` |
 | Hard to restore the project | Placeholder link in the first README | Release plus `download_data.py` with SHA-256 checks |
 
 ### How the results changed
@@ -621,10 +620,10 @@ Another clue about noise: in `results/feature_selection_results.csv`, all seven 
 **High impact**
 
 1. **Notebook 04's demo cells still skip text cleaning.** `src/predict_text.py` had the same bug and is now fixed (72.2% to 89.4%, **Checked**).
-2. **BERT was never fine-tuned.** `TFBertModel` comes from the old `tf_keras` library. It is placed inside a new Keras 3 model. Keras 3 does not see its weights. **Checked** with a tiny BERT: with `trainable=True`, Keras found only 4 trainable variables (the two dense layers), and the BERT weights did not change after `fit`. So only the small top layers were trained, with a tiny learning rate (2e-5) meant for full fine-tuning.
-3. **The saved BERT file is not usable.** The released file is 52 KB and has no BERT weights (**Checked**). Its small top layer also comes from a different version of the class. Notebook 04 shows the effect: 58.4% before saving, 25.4% after loading on a 1,000-row sample. That is random guessing.
-4. **BERT cannot be saved again.** `BertClassifier.get_config` uses `self.dense`, which does not exist. **Checked:** `save()` raises `AttributeError`.
-5. **A clean install fails** without `tf-keras` (**Checked**).
+2. **The BERT result (49.3%) is from broken code.** `TFBertModel` is a `tf_keras` model. It was placed inside a Keras 3 model, which does not see its weights. So only the 2 small top layers were trained, with a tiny learning rate (2e-5) meant for full fine-tuning. **The code is fixed:** `BertClassifier` is now a `tf_keras` model. **Checked** with the real BERT: 203 trainable variables instead of 4, and 85.5% on a 400-row test sample after one epoch on only 1,200 rows. Do not quote 85.5% as a project result. It is a quick check. The full run in notebook 02 still has to be repeated.
+3. **The released BERT file is still broken.** It is 52 KB and has no BERT weights (**Checked**). Notebook 04 shows the effect: 58.4% before saving, 25.4% after loading on a 1,000-row sample. That is random guessing. New saves work: **Checked**, a saved and reloaded model gives the same predictions. Until notebook 02 is run again, notebook 04 stops with a clear error when it loads this file.
+4. **Fixed: BERT could not be saved.** `get_config` used `self.dense`, which did not exist.
+5. **Fixed: a clean install failed** because `tf_keras` was not in `requirements.txt`.
 
 **Medium impact**
 
@@ -647,8 +646,8 @@ Another clue about noise: in `results/feature_selection_results.csv`, all seven 
 ### Next steps, in order
 
 1. Make notebooks 01 and 04 import `clean_text()` too, so there is only one copy.
-2. Add `tf-keras` to `requirements.txt`. Replace the fixed paths.
-3. Rebuild BERT so its weights really train and save, using `TFBertForSequenceClassification` with `tf_keras`, or PyTorch.
+2. Replace the fixed Windows paths.
+3. Run notebook 02 again to retrain BERT with the fixed code. Then upload the new model and update the result tables. Also try full sentences, with stopwords kept.
 4. Keep TF-IDF sparse, or use `float32`.
 5. Fix the variable reuse in 03a and in the feature-selection notebook, then rerun.
 6. Compare fairly: same features, same budget, several seeds, mean and standard deviation.
@@ -656,7 +655,7 @@ Another clue about noise: in `results/feature_selection_results.csv`, all seven 
 8. Add a logistic regression baseline and a real sequence LSTM with word embeddings.
 9. Merge v1, v2 and v3 into one module with a shared base class. Add tests.
 
-**Remember this:** The tuned LSTMs are real and repeatable. The demo cleaning is fixed. BERT and feature selection still need fixing.
+**Remember this:** The tuned LSTMs are real and repeatable. The demo cleaning and the BERT code are fixed. BERT still needs a full retraining, and feature selection still needs fixing.
 
 ---
 
@@ -731,10 +730,10 @@ TF-IDF and SVD are fitted on training data only, which is correct. There are two
 ### Failure cases
 
 **21. BERT got 49%. BERT normally does very well on this kind of task. What went wrong?**
-The BERT layers were never trained. The Hugging Face TensorFlow model is a `tf_keras` object, and I put it inside a Keras 3 model. Keras 3 did not track its weights. Only the small top layers trained, at a learning rate of 2e-5, which is too small for new layers. It also got text with stopwords removed, which BERT does not need.
+The BERT layers were never trained. The Hugging Face TensorFlow model is a `tf_keras` object, and I put it inside a Keras 3 model. Keras 3 did not track its weights. Only the small top layers trained, at a learning rate of 2e-5, which is too small for new layers. I fixed it by building the whole classifier with `tf_keras`. In a quick check, one epoch on 1,200 rows reached about 85% on 400 test rows. The full training still has to be repeated.
 
 **22. *Follow-up:* How would you have caught that early?**
-Print the number of trainable variables. It should be about 200, and it was 4. Check that the saved file is hundreds of MB, not 52 KB. Reload the model and compare its score. Notebook 04 did reload, and 58% became 25%. I should have treated that as an alarm.
+Print the number of trainable variables. It should be 203, and it was 4. Check that the saved file is hundreds of MB, not 52 KB. Reload the model and compare its score. Notebook 04 did reload, and 58% became 25%. I should have treated that as an alarm.
 
 **23. What happens if a user types plain text into the demo?**
 The demo cleans it the same way as training, then predicts. The first version did not, and accuracy fell from 89.4% to about 72%. That is training-serving skew. I fixed it with a `clean_text()` function and checked that it matches the training text on all 7,600 test rows. An even safer design is a scikit-learn `Pipeline` that stores cleaning and TF-IDF together.
@@ -788,7 +787,7 @@ No. The search logic and the model are tied together. I would pass the scoring f
 ### Improvement and hard follow-ups
 
 **36. What would you improve first?**
-BERT, because its main layers never trained. Second, a fair comparison with several seeds. Third, automated tests. I already fixed the demo cleaning bug, which brought back about 17 points.
+Retrain BERT, because the saved result comes from code whose main layers never trained. I have fixed the code. Second, a fair comparison with several seeds. Third, automated tests. I also fixed the demo cleaning bug, which brought back about 17 points.
 
 **37. Is your Firefly implementation correct?**
 The formula is right, but the scale is wrong. Units range up to 256 and dropout up to 0.5. The squared distance is large, so `exp(-gamma * r)` is almost zero. Fireflies barely attract each other. Scaling every setting to 0-1 fixes it. This also means Firefly's good score was close to a random search result.
@@ -797,7 +796,7 @@ The formula is right, but the scale is wrong. Units range up to 256 and dropout 
 Three. It draws only two random numbers per round and shares them across all particles and settings, while standard PSO draws new ones for each. The settings `c1=2.5, c2=1.5, w=0.9` are aggressive, so particles often hit the bounds. And its early stopping never fires, because no validation data is passed.
 
 **39. Can someone reproduce your results?**
-Partly. Versions are pinned, seeds are set, and the released LSTM models load and score about 89%. But `tf-keras` is missing, paths are fixed to one computer, some result files have no code in the repo, and the result tables come from different runs. I would fix that with one script per experiment that saves its settings with its results.
+Partly. Versions are pinned, seeds are set, and the released LSTM models load and score about 89%. But paths are fixed to one computer, some result files have no code in the repo, and the result tables come from different runs. I would fix that with one script per experiment that saves its settings with its results.
 
 **40. What did you learn?**
 Simple baselines and fair comparison matter more than a clever optimizer. A result that looks strange, like 49% for BERT or a perfect-looking ACO, is usually a bug. And always test the same path that the user will use.
@@ -821,7 +820,7 @@ Simple baselines and fair comparison matter more than a clever optimizer. A resu
 | Model | Test accuracy |
 |---|---|
 | CNN | 69.6% |
-| BERT (broken) | 49.3% |
+| BERT (old broken code, needs retraining) | 49.3% |
 | LSTM baseline, 2,000 SVD | 88.5% |
 | LSTM baseline, 5,000 TF-IDF | 89.0% to 89.2% |
 | PSO / hybrid PSO-GWO / GWO | 89.3% / 89.3% / 89.4% |
@@ -844,12 +843,12 @@ Simple baselines and fair comparison matter more than a clever optimizer. A resu
 **Five honest weak points**
 
 1. The demo once skipped cleaning (72.2%). Fixed now (89.4%), but there was no test to catch it.
-2. BERT's main layers were never trained, and the saved file has no BERT weights.
+2. The BERT result is from broken code. The code is fixed, but it needs a full retraining.
 3. Tuning gains are inside the noise (±0.7 points).
 4. ACO "won" feature selection by keeping every feature.
-5. No automated tests, and `tf-keras` is missing from requirements.
+5. No automated tests.
 
-**Fixes:** cleaning function (done), repaired BERT, fair test with several seeds, sparse or `float32` data, unit tests on a simple function.
+**Fixes:** cleaning function (done), BERT code (done, retraining needed), fair test with several seeds, sparse or `float32` data, unit tests on a simple function.
 
 **Files to know:** `src/models.py` builds. `src/swarm_algorithms_v2.py` searches. `notebooks/03a_other_optimization.ipynb` compares. `src/text_cleaning.py` cleans. `src/predict_text.py` predicts. `download_data.py` restores data.
 

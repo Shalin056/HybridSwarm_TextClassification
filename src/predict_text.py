@@ -11,7 +11,7 @@ module_path = r"C:\Users\shali\Documents\shalin\ASU_2nd_SEM\APM 523 Optimization
 if module_path not in sys.path:
     sys.path.append(module_path)
 
-from models import BertClassifier  # Ensure models.py has the updated BertClassifier
+from models import load_bert_model
 from text_cleaning import clean_text
 
 # Paths
@@ -27,7 +27,11 @@ with open(tfidf_vectorizer_path, 'rb') as f:
 
 # Load models
 gwo_lstm_model = tf.keras.models.load_model(gwo_lstm_path)
-bert_model = tf.keras.models.load_model(bert_path, custom_objects={'BertClassifier': BertClassifier})
+try:
+    bert_model = load_bert_model(bert_path)
+except (OSError, ValueError) as e:
+    print(f"BERT is not available, using GWO-LSTM only: {e}")
+    bert_model = None
 
 # Load BERT tokenizer
 tokenizer = AutoTokenizer.from_pretrained('bert-base-uncased')
@@ -67,6 +71,7 @@ while True:
     print(f"GWO-LSTM Prediction: {gwo_pred} (Confidence: {gwo_prob:.4f})")
 
     # Predict with BERT
-    bert_pred, bert_prob = predict_text(bert_model, user_input, is_bert=True)
-    print(f"BERT Prediction: {bert_pred} (Confidence: {bert_prob:.4f})")
+    if bert_model is not None:
+        bert_pred, bert_prob = predict_text(bert_model, user_input, is_bert=True)
+        print(f"BERT Prediction: {bert_pred} (Confidence: {bert_prob:.4f})")
     print("-" * 50)

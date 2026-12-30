@@ -186,10 +186,15 @@
 
 # v3
 
+import json
+import tempfile
+import zipfile
+
 import tensorflow as tf
+import tf_keras
 from tensorflow.keras.models import Sequential
 from tensorflow.keras.layers import Dense, LSTM, Dropout, Conv1D, MaxPooling1D, GlobalMaxPooling1D
-from transformers import TFAutoModel, TFBertModel
+from transformers import BertConfig, TFBertModel
 
 # 1. LSTM Model (Fixed Reshaping for TF-IDF)
 def build_lstm_model(input_dim, output_dim, lstm_units=64, dropout_rate=0.5):
@@ -226,47 +231,76 @@ def build_cnn_model(input_dim, output_dim, filters=32, kernel_size=5, dropout_ra
     model.compile(optimizer='adam', loss='categorical_crossentropy', metrics=['accuracy'])
     return model
 
-# 3. BERT Classifier (Fixed Class)
-class BertClassifier(tf.keras.Model):
-    def __init__(self, trainable=True, dtype='float32', **kwargs):
-        super(BertClassifier, self).__init__(**kwargs)
-        self.bert = TFBertModel.from_pretrained('bert-base-uncased', trainable=trainable)
-        self.dropout1 = tf.keras.layers.Dropout(0.2)  # Increased dropout rate
-        self.dense1 = tf.keras.layers.Dense(128, activation='relu', dtype=dtype)  # Added intermediate dense layer
-        self.dropout2 = tf.keras.layers.Dropout(0.2)
-        self.dense2 = tf.keras.layers.Dense(4, activation='softmax', dtype=dtype)
-        self.trainable = trainable
+# 3. BERT Classifier
+# TFBertModel is a tf_keras (Keras 2) model. It must sit inside a tf_keras model too: a Keras 3
+# (tf.keras) model does not track its weights, so they would be neither trained nor saved.
+@tf_keras.utils.register_keras_serializable(package='HybridSwarm')
+class BertClassifier(tf_keras.Model):
+    def __init__(self, model_name='bert-base-uncased', output_dim=4, trainable=True, bert_config=None, **kwargs):
+        super().__init__(**kwargs)
+        self.output_dim = output_dim
+        self.bert_trainable = trainable
+        if bert_config is None:
+            self.bert = TFBertModel.from_pretrained(model_name)
+        else:  # Loading a saved model: only the architecture is needed, the weights come from the file
+            self.bert = TFBertModel(BertConfig.from_dict(bert_config))
+        self.bert.trainable = trainable  # Freezes only BERT; the layers below always train
+        self.dropout1 = tf_keras.layers.Dropout(0.2)
+        self.dense1 = tf_keras.layers.Dense(128, activation='relu')
+        self.dropout2 = tf_keras.layers.Dropout(0.2)
+        self.dense2 = tf_keras.layers.Dense(output_dim, activation='softmax')
 
     def call(self, inputs, training=False):
-        input_ids = inputs['input_ids']
-        attention_mask = inputs['attention_mask']
-        bert_output = self.bert(input_ids, attention_mask=attention_mask, training=training)[1]  # Pooler output
+        bert_output = self.bert(input_ids=inputs['input_ids'], attention_mask=inputs['attention_mask'],
+                                training=training)[1]  # Pooler output
         x = self.dropout1(bert_output, training=training)
         x = self.dense1(x)
         x = self.dropout2(x, training=training)
         return self.dense2(x)
 
     def get_config(self):
-        config = super(BertClassifier, self).get_config()
-        config.update({
-            'trainable': self.trainable,
-            'dtype': self.dense.dtype
-        })
-        return config
+        return {
+            'name': self.name,
+            'output_dim': self.output_dim,
+            'trainable': self.bert_trainable,
+            'bert_config': self.bert.config.to_dict()
+        }
+
+    def build_from_config(self, config):
+        # Create the weights before they are loaded. The default uses float inputs, but token ids must be ints.
+        dummy = tf.ones((1, 8), dtype=tf.int32)
+        self({'input_ids': dummy, 'attention_mask': dummy})
 
     @classmethod
     def from_config(cls, config, custom_objects=None):
-        return cls(trainable=config['trainable'], dtype=config['dtype'])
+        return cls(**config)
 
-# 4. BERT Model (Fixed to Use BertClassifier Directly)
+# 4. BERT Model
 def build_bert_model(model_name='bert-base-uncased', output_dim=4, max_length=128, trainable=True, learning_rate=None):
-    # Adjust learning rate based on whether BERT is trainable
+    # max_length is set when tokenizing; it is accepted here only so existing callers keep working
     if learning_rate is None:
         learning_rate = 2e-5 if trainable else 1e-3  # Higher LR if BERT is frozen
-    model = BertClassifier(trainable=trainable)
-    model.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=learning_rate),
+    model = BertClassifier(model_name=model_name, output_dim=output_dim, trainable=trainable)
+    model.compile(optimizer=tf_keras.optimizers.Adam(learning_rate=learning_rate),
                   loss='categorical_crossentropy',
                   metrics=['accuracy'])
+    return model
+
+def load_bert_model(path):
+    """Load a BERT model saved with model.save(path), ready for prediction (compile it to train further).
+
+    tf.keras.models.load_model cannot read it, and tf_keras takes minutes because it reads the large
+    weights file from inside the zip. Extracting the weights first takes seconds.
+    """
+    with zipfile.ZipFile(path) as z:
+        config = json.loads(z.read('config.json')).get('config', {})
+        if 'bert_config' not in config:
+            raise ValueError(f"{path} was saved by an older version that did not store the BERT weights. "
+                             "Retrain it with notebooks/02_baseline_models.ipynb.")
+        model = BertClassifier.from_config(config)
+        model.build_from_config({})
+        with tempfile.TemporaryDirectory() as tmp:
+            model.load_weights(z.extract('model.weights.h5', tmp))
     return model
 
 if __name__ == "__main__":

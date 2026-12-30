@@ -50,6 +50,8 @@ The dataset, processed features and trained models are too large for git, so the
 | `models.zip` | Trained Keras models (`outputs/models/`) |
 | `feature_selection_data.zip` | Feature-selected matrices per swarm algorithm |
 
+`baseline_bert_default.keras` in `models.zip` does not contain the BERT weights and cannot be used. Run `notebooks/02_baseline_models.ipynb` to train and save a working BERT model.
+
 The SVD-reduced matrices (`train_tfidf_reduced.pkl`, `test_tfidf_reduced.pkl`, ~2 GB) are not uploaded (too large to upload reliably). Rebuild them with `python download_data.py --rebuild-reduced` (needs ~7 GB free RAM) or from the SVD model and full TF-IDF matrices above (after unzipping `data_processed_core.zip` and `data_processed_tfidf_full.zip`). The test matrix comes out identical; the train matrix matches up to tiny floating-point differences, because the original was produced with `fit_transform`:
 
 ```python
