@@ -3,8 +3,13 @@ import tensorflow as tf
 from models import build_lstm_model, build_cnn_model, build_bert_model
 import gc
 
+# Every swarm optimizer accepts custom_eval: a function that takes a position and returns a score to
+# maximize. When given, it replaces the default scoring (e.g. for feature selection).
+# ACO needs scores >= 0, because it adds them to its pheromone.
+
 class PSO:
-    def __init__(self, n_particles, bounds, model_type, input_dim, output_dim, X_train, y_train, X_val, y_val):
+    def __init__(self, n_particles, bounds, model_type, input_dim, output_dim, X_train, y_train, X_val, y_val, custom_eval=None):
+        self.custom_eval = custom_eval
         self.n_particles = n_particles
         self.bounds = bounds
         self.n_dims = len(bounds)
@@ -30,6 +35,8 @@ class PSO:
 
     # Inside the GridSearch class
     def evaluate(self, position):
+        if self.custom_eval is not None:
+            return self.custom_eval(position)
         if self.model_type == 'lstm':
             model = build_lstm_model(self.input_dim, self.output_dim, 
                                      lstm_units=int(position[0]), dropout_rate=position[1])
@@ -70,7 +77,8 @@ class PSO:
         return self.gbest_position, self.gbest_score
 
 class GWO:
-    def __init__(self, n_wolves, bounds, model_type, input_dim, output_dim, X_train, y_train, X_val, y_val):
+    def __init__(self, n_wolves, bounds, model_type, input_dim, output_dim, X_train, y_train, X_val, y_val, custom_eval=None):
+        self.custom_eval = custom_eval
         self.n_wolves = n_wolves
         self.bounds = bounds
         self.n_dims = len(bounds)
@@ -95,6 +103,8 @@ class GWO:
         self.diversity_history = []
 
     def evaluate(self, position):
+        if self.custom_eval is not None:
+            return self.custom_eval(position)
         if self.model_type == 'lstm':
             model = build_lstm_model(self.input_dim, self.output_dim, 
                                      lstm_units=int(position[0]), dropout_rate=position[1])
@@ -161,7 +171,8 @@ class GWO:
         return self.alpha_pos, self.alpha_score
 
 class HybridPSOGWO:
-    def __init__(self, n_agents, bounds, model_type, input_dim, output_dim, X_train, y_train, X_val, y_val):
+    def __init__(self, n_agents, bounds, model_type, input_dim, output_dim, X_train, y_train, X_val, y_val, custom_eval=None):
+        self.custom_eval = custom_eval
         self.n_agents = n_agents
         self.bounds = bounds
         self.n_dims = len(bounds)
@@ -186,7 +197,7 @@ class HybridPSOGWO:
         half_iter = max_iter // 2
         # PSO Phase
         pso = PSO(self.n_agents, self.bounds, self.model_type, self.input_dim, self.output_dim, 
-                  self.X_train, self.y_train, self.X_val, self.y_val)
+                  self.X_train, self.y_train, self.X_val, self.y_val, custom_eval=self.custom_eval)
         pso.positions = self.pso_positions.copy()
         pso_best_pos, pso_best_score = pso.optimize(half_iter)
         self.best_scores_history.extend(pso.gbest_scores_history)
@@ -199,7 +210,7 @@ class HybridPSOGWO:
 
         # GWO Phase with initial positions from PSO
         gwo = GWO(self.n_agents, self.bounds, self.model_type, self.input_dim, self.output_dim, 
-                  self.X_train, self.y_train, self.X_val, self.y_val)
+                  self.X_train, self.y_train, self.X_val, self.y_val, custom_eval=self.custom_eval)
         gwo.positions = pso.positions.copy()
         gwo_best_pos, gwo_best_score = gwo.optimize(max_iter - half_iter)
         self.best_scores_history.extend(gwo.alpha_scores_history)
@@ -215,7 +226,8 @@ class HybridPSOGWO:
         return self.best_position, self.best_score
 
 class HybridPSOFA:
-    def __init__(self, n_agents, bounds, model_type, input_dim, output_dim, X_train, y_train, X_val, y_val):
+    def __init__(self, n_agents, bounds, model_type, input_dim, output_dim, X_train, y_train, X_val, y_val, custom_eval=None):
+        self.custom_eval = custom_eval
         self.n_agents = n_agents
         self.bounds = bounds
         self.n_dims = len(bounds)
@@ -243,6 +255,8 @@ class HybridPSOFA:
         self.c2 = 1.5     # PSO social coefficient
 
     def evaluate(self, position):
+        if self.custom_eval is not None:
+            return self.custom_eval(position)
         if self.model_type == 'lstm':
             model = build_lstm_model(self.input_dim, self.output_dim, 
                                      lstm_units=int(position[0]), dropout_rate=position[1])
@@ -426,7 +440,8 @@ class RandomSearch:
         return self.best_position, self.best_score
 
 class ACO:
-    def __init__(self, n_ants, bounds, model_type, input_dim, output_dim, X_train, y_train, X_val, y_val):
+    def __init__(self, n_ants, bounds, model_type, input_dim, output_dim, X_train, y_train, X_val, y_val, custom_eval=None):
+        self.custom_eval = custom_eval
         self.n_ants = n_ants
         self.bounds = bounds
         self.n_params = len(bounds)
@@ -466,6 +481,8 @@ class ACO:
         return np.array(params)
 
     def evaluate(self, position):
+        if self.custom_eval is not None:
+            return self.custom_eval(position)
         if self.model_type == 'lstm':
             model = build_lstm_model(self.input_dim, self.output_dim, lstm_units=int(position[0]), dropout_rate=position[1])
             early_stopping = tf.keras.callbacks.EarlyStopping(monitor='val_accuracy', patience=2, restore_best_weights=True)
@@ -500,7 +517,8 @@ class ACO:
         return best_params, best_score
 
 class FireflyAlgorithm:
-    def __init__(self, n_fireflies, bounds, model_type, input_dim, output_dim, X_train, y_train, X_val, y_val):
+    def __init__(self, n_fireflies, bounds, model_type, input_dim, output_dim, X_train, y_train, X_val, y_val, custom_eval=None):
+        self.custom_eval = custom_eval
         self.n_fireflies = n_fireflies
         self.bounds = bounds
         self.n_params = len(bounds)
@@ -521,6 +539,8 @@ class FireflyAlgorithm:
         self.best_positions_history = []
 
     def evaluate(self, position):
+        if self.custom_eval is not None:
+            return self.custom_eval(position)
         if self.model_type == 'lstm':
             model = build_lstm_model(self.input_dim, self.output_dim, 
                                      lstm_units=int(position[0]), dropout_rate=position[1])
@@ -559,7 +579,8 @@ class FireflyAlgorithm:
 
 class BeeSwarm:
     def __init__(self, n_bees, bounds, model_type='lstm', input_dim=5000, output_dim=4, 
-                 X_train=None, y_train=None, X_val=None, y_val=None, max_iter=2):
+                 X_train=None, y_train=None, X_val=None, y_val=None, max_iter=2, custom_eval=None):
+        self.custom_eval = custom_eval
         self.n_bees = n_bees
         self.bounds = bounds
         self.model_type = model_type
@@ -575,6 +596,8 @@ class BeeSwarm:
         self.fitness_history = []
 
     def evaluate_fitness(self, params):
+        if self.custom_eval is not None:
+            return self.custom_eval(params)
         lstm_units = int(params[0])
         dropout_rate = params[1]
         batch_size = int(params[2])
