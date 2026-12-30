@@ -12,6 +12,7 @@ if module_path not in sys.path:
     sys.path.append(module_path)
 
 from models import BertClassifier  # Ensure models.py has the updated BertClassifier
+from text_cleaning import clean_text
 
 # Paths
 processed_dir = '../data/processed/'
@@ -36,6 +37,7 @@ max_length = 64
 class_labels = {0: "World", 1: "Sports", 2: "Business", 3: "Sci/Tech"}
 
 def preprocess_text(text, for_bert=False):
+    text = clean_text(text)  # Both models were trained on cleaned text
     if for_bert:
         encodings = tokenizer([text], max_length=max_length, padding='max_length', truncation=True, return_tensors='tf')
         return {'input_ids': encodings['input_ids'], 'attention_mask': encodings['attention_mask']}

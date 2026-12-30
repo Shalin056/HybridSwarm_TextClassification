@@ -18,6 +18,7 @@ src/
   models.py                       # model definitions
   swarm_algorithms*.py            # swarm optimizer implementations
   predict_text.py                 # inference helper
+  text_cleaning.py                # text cleaning used for inference (same as notebook 01)
 outputs/                          # result tables and plots
 results/                          # feature-selection results and plots
 requirements.txt

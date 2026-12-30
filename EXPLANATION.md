@@ -211,7 +211,7 @@ Look at `Reshape((1, input_dim))`. The LSTM sees **one time step**. It never rea
 
 ## 6. Project flow
 
-We follow the first row of the AG News test file. I ran it through the released `gwo_lstm.keras` model, so the numbers in Part B are **Checked**.
+We follow the first row of the AG News test file. I ran it through `src/predict_text.py` with the released `gwo_lstm.keras` model, so the numbers in Part B are **Checked**.
 
 - **Title:** "Fears for T N pension after talks"
 - **Description:** "Unions representing workers at Turner   Newall say they are 'disappointed' after talks with stricken parent firm Federal Mogul."
@@ -258,42 +258,44 @@ unions representing workers turner newall say 'disappointed talks stricken paren
 
 **Step 3.** `predict_text(gwo_lstm_model, user_input)` calls `preprocess_text(text)`.
 
-**Step 4.** `preprocess_text` calls `vectorizer.transform([text]).toarray()`. The result has shape `(1, 5000)`. Only 12 of the 5,000 numbers are not zero: after, at, disappointed, federal, firm, parent, representing, say, talks, unions, with, workers.
+**Step 4.** `preprocess_text` first calls `clean_text(text)` from `src/text_cleaning.py`. This is the same cleaning as Step 2 in Part A. Then it calls `vectorizer.transform([text]).toarray()`. The result has shape `(1, 5000)`. Only 9 of the 5,000 numbers are not zero: disappointed, federal, firm, parent, representing, say, talks, unions, workers.
 
 **Step 5.** `model.predict` returns four probabilities:
 
 | World | Sports | **Business** | Sci/Tech |
 |---|---|---|---|
-| 0.1065 | 0.0048 | **0.8004** | 0.0883 |
+| 0.0811 | 0.0023 | **0.8828** | 0.0339 |
 
 **Step 6.** `np.argmax` picks the largest, index 2. `class_labels[2]` is "Business".
 
 **Step 7.** The script prints:
 
 ```
-GWO-LSTM Prediction: Business (Confidence: 0.8004)
+GWO-LSTM Prediction: Business (Confidence: 0.8828)
 ```
 
-This matches the true label. The saved output in notebook 04 shows 0.8087 for the same text, because that run used a different trained copy of the model.
+This matches the true label. The saved output in notebook 04 shows 0.8087 for the same text, because that older demo cell does not clean the text, and it used a different trained copy of the model.
 
 **Step 8.** The same text goes to BERT. That answer is not reliable. See [Current status](#10-current-status).
 
-### The hidden bug in this flow
+### The bug that was fixed in this flow
 
-In Step 4 the words "after", "at" and "with" got through. In training they were removed. The demo's `preprocess_text` **does not do the cleaning that notebook 01 does**, even though both functions have the same name.
+The first version of the demo skipped `clean_text`. Words like "after", "at" and "with" got through, although training had removed them.
 
 This is called *training-serving skew*: the model gets different input in use than in training. **Checked** on all 7,600 test descriptions with the released GWO model:
 
 | Input | Accuracy |
 |---|---|
-| Cleaned text, as in training | **89.4%** |
-| Raw text, as the demo does it | **72.2%** |
+| Raw text (demo before the fix) | **72.2%** |
+| Cleaned text (demo after the fix, and training) | **89.4%** |
 
-Why is it so bad? About 170 common English words are still in the 5,000-word vocabulary. The raw AG News text has broken line marks such as `in\the`. The cleaner sees `in\the` as one unknown word and keeps it. TF-IDF then splits it into `in` and `the`. These words became rare in the training data, so TF-IDF gives them high weight. With raw text they appear everywhere, and the model predicts Sci/Tech far too often (3,847 times out of 7,600, when the true count is 1,900).
+Why was it so bad? About 170 common English words are still in the 5,000-word vocabulary. The raw AG News text has broken line marks such as `in\the`. The cleaner sees `in\the` as one unknown word and keeps it. TF-IDF then splits it into `in` and `the`. These words became rare in the training data, so TF-IDF gives them high weight. With raw text they appear everywhere, and the model predicted Sci/Tech far too often (3,847 times out of 7,600, when the true count is 1,900).
 
-**The fix:** put one shared `clean_text()` function in `src/` and use it in both places.
+**The fix:** `clean_text()` in `src/text_cleaning.py` repeats the cleaning from notebook 01, and the demo now calls it. **Checked:** its output is identical to the saved training-style text for all 7,600 test rows.
 
-**Remember this:** Clean, vectorize, tune on a small sample, retrain on all, test once. The demo skips "clean", and that costs about 17 points.
+**What is left:** notebook 01 still has its own copy of the cleaning code, so the two must be kept the same. The old demo cells in notebook 04 still skip the cleaning.
+
+**Remember this:** Clean, vectorize, tune on a small sample, retrain on all, test once. Skipping "clean" in the demo once cost about 17 points.
 
 ---
 
@@ -322,7 +324,8 @@ HybridSwarm_TextClassification/
 │   ├── predict_text.py
 │   ├── swarm_algorithms.py
 │   ├── swarm_algorithms_v2.py
-│   └── swarm_algorithms_v3.py
+│   ├── swarm_algorithms_v3.py
+│   └── text_cleaning.py
 ├── outputs/
 │   ├── feature_selection/             (5 .pkl files + 1 CSV)
 │   ├── plots/                         (1 chart)
@@ -378,6 +381,8 @@ More than half of the file is old commented-out versions (v1, v2, v4). Only the 
 **`swarm_algorithms_v3.py`**: imported by notebook 03b and `feature_selection_swarm`. It is the same as v2 except for `GridSearch.evaluate`. That method now also supports CNN and BERT, uses 5 epochs for LSTM and CNN, and raises a clear error for unknown types.
 
 **`predict_text.py`**: interactive demo. Functions `preprocess_text` and `predict_text`. Everything loads as soon as the file runs or is imported. It uses relative paths, so run it from inside `src/`.
+
+**`text_cleaning.py`**: one public function, `clean_text(text)`. It lowercases, splits into words, and removes stopwords and punctuation. It downloads the NLTK word lists the first time if they are missing. Used by `predict_text.py`. It must stay the same as `preprocess_text()` in notebook 01.
 
 **`__init__.py`**: empty. Marks the folder as a package.
 
@@ -560,6 +565,7 @@ There are no commits between March 2025 and December 2026. The work in between i
 | Feature selection kept all 5,000 words | `results/feature_selection_results.csv` | New version targets 1,500 words |
 | New feature selection crashed | `IndexError: index 3071 is out of bounds` | Not fixed |
 | `.gitignore` did nothing | It was saved as UTF-16, so git ignored it (commit `dea58e9`) | Rewritten, cached files removed |
+| Demo gave wrong topics (72.2% on raw text) | Demo skipped the training cleanup | Shared `clean_text()` added: 89.4% |
 | Hard to restore the project | Placeholder link in the first README | Release plus `download_data.py` with SHA-256 checks |
 
 ### How the results changed
@@ -614,7 +620,7 @@ Another clue about noise: in `results/feature_selection_results.csv`, all seven 
 
 **High impact**
 
-1. **The demo skips text cleaning.** Accuracy drops from 89.4% to 72.2% (**Checked**). File: `src/predict_text.py`.
+1. **Notebook 04's demo cells still skip text cleaning.** `src/predict_text.py` had the same bug and is now fixed (72.2% to 89.4%, **Checked**).
 2. **BERT was never fine-tuned.** `TFBertModel` comes from the old `tf_keras` library. It is placed inside a new Keras 3 model. Keras 3 does not see its weights. **Checked** with a tiny BERT: with `trainable=True`, Keras found only 4 trainable variables (the two dense layers), and the BERT weights did not change after `fit`. So only the small top layers were trained, with a tiny learning rate (2e-5) meant for full fine-tuning.
 3. **The saved BERT file is not usable.** The released file is 52 KB and has no BERT weights (**Checked**). Its small top layer also comes from a different version of the class. Notebook 04 shows the effect: 58.4% before saving, 25.4% after loading on a 1,000-row sample. That is random guessing.
 4. **BERT cannot be saved again.** `BertClassifier.get_config` uses `self.dense`, which does not exist. **Checked:** `save()` raises `AttributeError`.
@@ -640,7 +646,7 @@ Another clue about noise: in `results/feature_selection_results.csv`, all seven 
 
 ### Next steps, in order
 
-1. Share one `clean_text()` between training and the demo.
+1. Make notebooks 01 and 04 import `clean_text()` too, so there is only one copy.
 2. Add `tf-keras` to `requirements.txt`. Replace the fixed paths.
 3. Rebuild BERT so its weights really train and save, using `TFBertForSequenceClassification` with `tf_keras`, or PyTorch.
 4. Keep TF-IDF sparse, or use `float32`.
@@ -650,7 +656,7 @@ Another clue about noise: in `results/feature_selection_results.csv`, all seven 
 8. Add a logistic regression baseline and a real sequence LSTM with word embeddings.
 9. Merge v1, v2 and v3 into one module with a shared base class. Add tests.
 
-**Remember this:** The tuned LSTMs are real and repeatable. The demo cleaning, BERT and feature selection need fixing.
+**Remember this:** The tuned LSTMs are real and repeatable. The demo cleaning is fixed. BERT and feature selection still need fixing.
 
 ---
 
@@ -731,7 +737,7 @@ The BERT layers were never trained. The Hugging Face TensorFlow model is a `tf_k
 Print the number of trainable variables. It should be about 200, and it was 4. Check that the saved file is hundreds of MB, not 52 KB. Reload the model and compare its score. Notebook 04 did reload, and 58% became 25%. I should have treated that as an alarm.
 
 **23. What happens if a user types plain text into the demo?**
-It gives an answer, but accuracy drops from 89.4% to about 72%, because the demo does not remove stopwords as training did. It is training-serving skew. The fix is one shared cleaning function, or a scikit-learn `Pipeline` that holds both steps.
+The demo cleans it the same way as training, then predicts. The first version did not, and accuracy fell from 89.4% to about 72%. That is training-serving skew. I fixed it with a `clean_text()` function and checked that it matches the training text on all 7,600 test rows. An even safer design is a scikit-learn `Pipeline` that stores cleaning and TF-IDF together.
 
 **24. What if the text has no known words, or is not news?**
 The vector is all zeros and the model still picks a class. In my check it chose Sci/Tech with 0.41 confidence. I would add a "not sure" answer for zero vectors and low confidence.
@@ -782,7 +788,7 @@ No. The search logic and the model are tied together. I would pass the scoring f
 ### Improvement and hard follow-ups
 
 **36. What would you improve first?**
-The demo cleaning bug. It is a small change and brings back about 17 points. Second, fix BERT. Third, a fair comparison with several seeds.
+BERT, because its main layers never trained. Second, a fair comparison with several seeds. Third, automated tests. I already fixed the demo cleaning bug, which brought back about 17 points.
 
 **37. Is your Firefly implementation correct?**
 The formula is right, but the scale is wrong. Units range up to 256 and dropout up to 0.5. The squared distance is large, so `exp(-gamma * r)` is almost zero. Fireflies barely attract each other. Scaling every setting to 0-1 fixes it. This also means Firefly's good score was close to a random search result.
@@ -837,15 +843,15 @@ Simple baselines and fair comparison matter more than a clever optimizer. A resu
 
 **Five honest weak points**
 
-1. The demo skips cleaning: 89.4% falls to 72.2%.
+1. The demo once skipped cleaning (72.2%). Fixed now (89.4%), but there was no test to catch it.
 2. BERT's main layers were never trained, and the saved file has no BERT weights.
 3. Tuning gains are inside the noise (±0.7 points).
 4. ACO "won" feature selection by keeping every feature.
 5. No automated tests, and `tf-keras` is missing from requirements.
 
-**Five fixes:** shared cleaning function, repaired BERT, fair test with several seeds, sparse or `float32` data, unit tests on a simple function.
+**Fixes:** cleaning function (done), repaired BERT, fair test with several seeds, sparse or `float32` data, unit tests on a simple function.
 
-**Files to know:** `src/models.py` builds. `src/swarm_algorithms_v2.py` searches. `notebooks/03a_other_optimization.ipynb` compares. `src/predict_text.py` predicts. `download_data.py` restores data.
+**Files to know:** `src/models.py` builds. `src/swarm_algorithms_v2.py` searches. `notebooks/03a_other_optimization.ipynb` compares. `src/text_cleaning.py` cleans. `src/predict_text.py` predicts. `download_data.py` restores data.
 
 **Best closing line:** "My most useful result is that random search matched the swarms. It taught me to prove a gain before I claim it."
 
